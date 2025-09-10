@@ -3,6 +3,7 @@ const clap = @import("clap");
 const Logger = @import("log.zig").Logger;
 const md5 = @import("md5.zig");
 const sha256 = @import("sha256.zig");
+const base64 = @import("base64.zig");
 
 const EXIT_SUCCESS = 0;
 const EXIT_ERROR = 1;
@@ -414,10 +415,107 @@ fn processSha256File(file_path: []const u8, quiet: bool, reverse: bool, writer: 
 
 // Base64 command handler
 fn handleBase64(allocator: std.mem.Allocator, args: [][:0]u8) !void {
-    _ = allocator;
-    _ = args;
-    // TODO: Implement Base64 encoding/decoding logic
-    std.debug.print("Base64 command not yet implemented\n", .{});
+    var decode_mode = false;
+    var encode_mode = true; // Default mode
+    var input_file: ?[]const u8 = null;
+    var output_file: ?[]const u8 = null;
+
+    // Simple argument parsing
+    var i: usize = 1; // Skip command name
+    while (i < args.len) {
+        const arg = args[i];
+        if (std.mem.eql(u8, arg, "-d")) {
+            decode_mode = true;
+            encode_mode = false;
+        } else if (std.mem.eql(u8, arg, "-e")) {
+            encode_mode = true;
+            decode_mode = false;
+        } else if (std.mem.eql(u8, arg, "-i")) {
+            i += 1;
+            if (i >= args.len) {
+                std.debug.print("ft_ssl: base64: option requires an argument -- i\n", .{});
+                return;
+            }
+            input_file = args[i];
+        } else if (std.mem.eql(u8, arg, "-o")) {
+            i += 1;
+            if (i >= args.len) {
+                std.debug.print("ft_ssl: base64: option requires an argument -- o\n", .{});
+                return;
+            }
+            output_file = args[i];
+        } else if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
+            std.debug.print("Usage: ft_ssl base64 [options]\n", .{});
+            std.debug.print("Options:\n", .{});
+            std.debug.print("  -d            decode mode\n", .{});
+            std.debug.print("  -e            encode mode (default)\n", .{});
+            std.debug.print("  -i <file>     input file\n", .{});
+            std.debug.print("  -o <file>     output file\n", .{});
+            std.debug.print("  -h, --help    Display this help and exit\n", .{});
+            return;
+        } else if (arg[0] == '-') {
+            std.debug.print("ft_ssl: base64: invalid option -- '{s}'\n", .{arg});
+            return;
+        } else {
+            std.debug.print("ft_ssl: base64: unexpected argument -- '{s}'\n", .{arg});
+            return;
+        }
+        i += 1;
+    }
+
+    // Read input
+    const input_data = if (input_file) |file_path|
+        try readFileAlloc(allocator, file_path)
+    else
+        try readStdinAlloc(allocator);
+    defer allocator.free(input_data);
+
+    // Process data
+    const output_data = if (encode_mode)
+        try base64.encodeAlloc(allocator, input_data)
+    else
+        base64.decodeAlloc(allocator, input_data) catch |err| {
+            std.debug.print("ft_ssl: base64: decode error: {s}\n", .{@errorName(err)});
+            return;
+        };
+    defer allocator.free(output_data);
+
+    // Write output
+    if (output_file) |file_path| {
+        try writeFile(file_path, output_data);
+    } else {
+        const stdout = std.io.getStdOut().writer();
+        try stdout.writeAll(output_data);
+        if (encode_mode) {
+            try stdout.print("\n", .{});
+        }
+    }
+}
+
+fn readFileAlloc(allocator: std.mem.Allocator, file_path: []const u8) ![]u8 {
+    const file = std.fs.cwd().openFile(file_path, .{}) catch |err| {
+        switch (err) {
+            error.FileNotFound => {
+                std.debug.print("ft_ssl: base64: {s}: No such file or directory\n", .{file_path});
+                return err;
+            },
+            else => return err,
+        }
+    };
+    defer file.close();
+    
+    return try file.readToEndAlloc(allocator, std.math.maxInt(usize));
+}
+
+fn readStdinAlloc(allocator: std.mem.Allocator) ![]u8 {
+    const stdin = std.io.getStdIn().reader();
+    return try stdin.readAllAlloc(allocator, std.math.maxInt(usize));
+}
+
+fn writeFile(file_path: []const u8, data: []const u8) !void {
+    const file = try std.fs.cwd().createFile(file_path, .{});
+    defer file.close();
+    try file.writeAll(data);
 }
 
 // DES-ECB command handler
