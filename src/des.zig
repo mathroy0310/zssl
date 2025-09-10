@@ -397,7 +397,194 @@ pub const Des = struct {
 
         return try removePkcs7Padding(temp_result, allocator);
     }
+
+    // CFB mode encryption
+    pub fn encryptCfb(key: [8]u8, iv: [8]u8, plaintext: []const u8, allocator: std.mem.Allocator) ![]u8 {
+        const des = Des.init(key);
+        const result = try allocator.alloc(u8, plaintext.len);
+        var feedback = iv;
+
+        var i: usize = 0;
+        while (i < plaintext.len) {
+            const encrypted_feedback = des.encryptBlock(feedback);
+            const bytes_to_process = @min(8, plaintext.len - i);
+            
+            for (0..bytes_to_process) |j| {
+                result[i + j] = plaintext[i + j] ^ encrypted_feedback[j];
+            }
+            
+            // Update feedback register
+            if (bytes_to_process == 8) {
+                feedback = result[i..i + 8][0..8].*;
+            } else {
+                // Shift feedback and add new ciphertext
+                std.mem.copyForwards(u8, feedback[0..8 - bytes_to_process], feedback[bytes_to_process..8]);
+                @memcpy(feedback[8 - bytes_to_process..8], result[i..i + bytes_to_process]);
+            }
+            
+            i += bytes_to_process;
+        }
+
+        return result;
+    }
+
+    // CFB mode decryption
+    pub fn decryptCfb(key: [8]u8, iv: [8]u8, ciphertext: []const u8, allocator: std.mem.Allocator) ![]u8 {
+        const des = Des.init(key);
+        const result = try allocator.alloc(u8, ciphertext.len);
+        var feedback = iv;
+
+        var i: usize = 0;
+        while (i < ciphertext.len) {
+            const encrypted_feedback = des.encryptBlock(feedback);
+            const bytes_to_process = @min(8, ciphertext.len - i);
+            
+            for (0..bytes_to_process) |j| {
+                result[i + j] = ciphertext[i + j] ^ encrypted_feedback[j];
+            }
+            
+            // Update feedback register with ciphertext
+            if (bytes_to_process == 8) {
+                feedback = ciphertext[i..i + 8][0..8].*;
+            } else {
+                // Shift feedback and add new ciphertext
+                std.mem.copyForwards(u8, feedback[0..8 - bytes_to_process], feedback[bytes_to_process..8]);
+                @memcpy(feedback[8 - bytes_to_process..8], ciphertext[i..i + bytes_to_process]);
+            }
+            
+            i += bytes_to_process;
+        }
+
+        return result;
+    }
+
+    // OFB mode encryption
+    pub fn encryptOfb(key: [8]u8, iv: [8]u8, plaintext: []const u8, allocator: std.mem.Allocator) ![]u8 {
+        const des = Des.init(key);
+        const result = try allocator.alloc(u8, plaintext.len);
+        var feedback = iv;
+
+        var i: usize = 0;
+        while (i < plaintext.len) {
+            feedback = des.encryptBlock(feedback);
+            const bytes_to_process = @min(8, plaintext.len - i);
+            
+            for (0..bytes_to_process) |j| {
+                result[i + j] = plaintext[i + j] ^ feedback[j];
+            }
+            
+            i += bytes_to_process;
+        }
+
+        return result;
+    }
+
+    // OFB mode decryption (same as encryption)
+    pub fn decryptOfb(key: [8]u8, iv: [8]u8, ciphertext: []const u8, allocator: std.mem.Allocator) ![]u8 {
+        return encryptOfb(key, iv, ciphertext, allocator);
+    }
+
+    // CTR mode encryption
+    pub fn encryptCtr(key: [8]u8, nonce: [8]u8, plaintext: []const u8, allocator: std.mem.Allocator) ![]u8 {
+        const des = Des.init(key);
+        const result = try allocator.alloc(u8, plaintext.len);
+        var counter = nonce;
+
+        var i: usize = 0;
+        while (i < plaintext.len) {
+            const encrypted_counter = des.encryptBlock(counter);
+            const bytes_to_process = @min(8, plaintext.len - i);
+            
+            for (0..bytes_to_process) |j| {
+                result[i + j] = plaintext[i + j] ^ encrypted_counter[j];
+            }
+            
+            // Increment counter (big-endian)
+            incrementCounter(&counter);
+            i += bytes_to_process;
+        }
+
+        return result;
+    }
+
+    // CTR mode decryption (same as encryption)
+    pub fn decryptCtr(key: [8]u8, nonce: [8]u8, ciphertext: []const u8, allocator: std.mem.Allocator) ![]u8 {
+        return encryptCtr(key, nonce, ciphertext, allocator);
+    }
+
+    // PCBC mode encryption
+    pub fn encryptPcbc(key: [8]u8, iv: [8]u8, plaintext: []const u8, allocator: std.mem.Allocator) ![]u8 {
+        const des = Des.init(key);
+        const padded = try addPkcs7Padding(plaintext, 8, allocator);
+        defer allocator.free(padded);
+
+        const result = try allocator.alloc(u8, padded.len);
+        var prev_plaintext = iv;
+        var prev_ciphertext = iv;
+
+        var i: usize = 0;
+        while (i < padded.len) {
+            const block = padded[i..i + 8];
+            
+            // XOR with previous plaintext XOR previous ciphertext
+            var xored_block: [8]u8 = undefined;
+            for (0..8) |j| {
+                xored_block[j] = block[j] ^ prev_plaintext[j] ^ prev_ciphertext[j];
+            }
+
+            const encrypted_block = des.encryptBlock(xored_block);
+            @memcpy(result[i..i + 8], &encrypted_block);
+            
+            prev_plaintext = block[0..8].*;
+            prev_ciphertext = encrypted_block;
+            i += 8;
+        }
+
+        return result;
+    }
+
+    // PCBC mode decryption
+    pub fn decryptPcbc(key: [8]u8, iv: [8]u8, ciphertext: []const u8, allocator: std.mem.Allocator) ![]u8 {
+        if (ciphertext.len % 8 != 0) {
+            return DesError.InvalidBlockSize;
+        }
+
+        const des = Des.init(key);
+        const temp_result = try allocator.alloc(u8, ciphertext.len);
+        defer allocator.free(temp_result);
+        var prev_plaintext = iv;
+        var prev_ciphertext = iv;
+
+        var i: usize = 0;
+        while (i < ciphertext.len) {
+            const block = ciphertext[i..i + 8];
+            const decrypted_block = des.decryptBlock(block[0..8].*);
+            
+            // XOR with previous plaintext XOR previous ciphertext
+            for (0..8) |j| {
+                temp_result[i + j] = decrypted_block[j] ^ prev_plaintext[j] ^ prev_ciphertext[j];
+            }
+
+            prev_plaintext = temp_result[i..i + 8][0..8].*;
+            prev_ciphertext = block[0..8].*;
+            i += 8;
+        }
+
+        return try removePkcs7Padding(temp_result, allocator);
+    }
 };
+
+// Helper function for CTR mode
+fn incrementCounter(counter: *[8]u8) void {
+    var carry: u16 = 1;
+    var i: usize = 8;
+    while (i > 0 and carry > 0) {
+        i -= 1;
+        const sum = @as(u16, counter[i]) + carry;
+        counter[i] = @intCast(sum & 0xFF);
+        carry = sum >> 8;
+    }
+}
 
 // PKCS#7 padding
 fn addPkcs7Padding(data: []const u8, block_size: u8, allocator: std.mem.Allocator) ![]u8 {

@@ -11,7 +11,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const exe = b.addExecutable(.{
-        .name = "ft_ssl",
+        .name = "zssl",
         .root_module = exe_mod,
     });
 
