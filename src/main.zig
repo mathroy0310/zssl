@@ -4,6 +4,7 @@ const Logger = @import("log.zig").Logger;
 const md5 = @import("md5.zig");
 const sha256 = @import("sha256.zig");
 const base64 = @import("base64.zig");
+const des = @import("des.zig");
 
 const EXIT_SUCCESS = 0;
 const EXIT_ERROR = 1;
@@ -520,18 +521,192 @@ fn writeFile(file_path: []const u8, data: []const u8) !void {
 
 // DES-ECB command handler
 fn handleDesEcb(allocator: std.mem.Allocator, args: [][:0]u8) !void {
-    _ = allocator;
-    _ = args;
-    // TODO: Implement DES-ECB encryption/decryption logic
-    std.debug.print("DES-ECB command not yet implemented\n", .{});
+    try handleDesCommon(allocator, args, false); // false = ECB mode
 }
 
 // DES-CBC command handler
 fn handleDesCbc(allocator: std.mem.Allocator, args: [][:0]u8) !void {
-    _ = allocator;
-    _ = args;
-    // TODO: Implement DES-CBC encryption/decryption logic
-    std.debug.print("DES-CBC command not yet implemented\n", .{});
+    try handleDesCommon(allocator, args, true); // true = CBC mode
+}
+
+// Common DES handler for both ECB and CBC modes
+fn handleDesCommon(allocator: std.mem.Allocator, args: [][:0]u8, is_cbc: bool) !void {
+    var base64_mode = false;
+    var decrypt_mode = false;
+    var encrypt_mode = true; // Default mode
+    var input_file: ?[]const u8 = null;
+    var output_file: ?[]const u8 = null;
+    var key_hex: ?[]const u8 = null;
+    var password: ?[]const u8 = null;
+    var salt_hex: ?[]const u8 = null;
+    var iv_hex: ?[]const u8 = null;
+
+    // Simple argument parsing
+    var i: usize = 1; // Skip command name
+    while (i < args.len) {
+        const arg = args[i];
+        if (std.mem.eql(u8, arg, "-a")) {
+            base64_mode = true;
+        } else if (std.mem.eql(u8, arg, "-d")) {
+            decrypt_mode = true;
+            encrypt_mode = false;
+        } else if (std.mem.eql(u8, arg, "-e")) {
+            encrypt_mode = true;
+            decrypt_mode = false;
+        } else if (std.mem.eql(u8, arg, "-i")) {
+            i += 1;
+            if (i >= args.len) {
+                std.debug.print("ft_ssl: des: option requires an argument -- i\n", .{});
+                return;
+            }
+            input_file = args[i];
+        } else if (std.mem.eql(u8, arg, "-k")) {
+            i += 1;
+            if (i >= args.len) {
+                std.debug.print("ft_ssl: des: option requires an argument -- k\n", .{});
+                return;
+            }
+            key_hex = args[i];
+        } else if (std.mem.eql(u8, arg, "-o")) {
+            i += 1;
+            if (i >= args.len) {
+                std.debug.print("ft_ssl: des: option requires an argument -- o\n", .{});
+                return;
+            }
+            output_file = args[i];
+        } else if (std.mem.eql(u8, arg, "-p")) {
+            i += 1;
+            if (i >= args.len) {
+                std.debug.print("ft_ssl: des: option requires an argument -- p\n", .{});
+                return;
+            }
+            password = args[i];
+        } else if (std.mem.eql(u8, arg, "-s")) {
+            i += 1;
+            if (i >= args.len) {
+                std.debug.print("ft_ssl: des: option requires an argument -- s\n", .{});
+                return;
+            }
+            salt_hex = args[i];
+        } else if (std.mem.eql(u8, arg, "-v")) {
+            i += 1;
+            if (i >= args.len) {
+                std.debug.print("ft_ssl: des: option requires an argument -- v\n", .{});
+                return;
+            }
+            iv_hex = args[i];
+        } else if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
+            const mode_name = if (is_cbc) "des-cbc" else "des-ecb";
+            std.debug.print("Usage: ft_ssl {s} [options]\n", .{mode_name});
+            std.debug.print("Options:\n", .{});
+            std.debug.print("  -a            decode/encode the input/output in base64\n", .{});
+            std.debug.print("  -d            decrypt mode\n", .{});
+            std.debug.print("  -e            encrypt mode (default)\n", .{});
+            std.debug.print("  -i <file>     input file for message\n", .{});
+            std.debug.print("  -k <hex>      key in hex\n", .{});
+            std.debug.print("  -o <file>     output file for message\n", .{});
+            std.debug.print("  -p <pass>     password in ascii\n", .{});
+            std.debug.print("  -s <hex>      salt in hex\n", .{});
+            if (is_cbc) {
+                std.debug.print("  -v <hex>      initialization vector in hex\n", .{});
+            }
+            std.debug.print("  -h, --help    Display this help and exit\n", .{});
+            return;
+        } else if (arg[0] == '-') {
+            std.debug.print("ft_ssl: des: invalid option -- '{s}'\n", .{arg});
+            return;
+        } else {
+            std.debug.print("ft_ssl: des: unexpected argument -- '{s}'\n", .{arg});
+            return;
+        }
+        i += 1;
+    }
+
+    // Determine key
+    var key: [8]u8 = undefined;
+    if (key_hex) |hex| {
+        if (hex.len > 16) {
+            // Truncate if too long
+            try des.hexToBytes(hex[0..16], &key);
+        } else if (hex.len < 16) {
+            // Pad with zeros if too short
+            var padded_hex: [16]u8 = [_]u8{'0'} ** 16;
+            @memcpy(padded_hex[0..hex.len], hex);
+            try des.hexToBytes(&padded_hex, &key);
+        } else {
+            try des.hexToBytes(hex, &key);
+        }
+    } else if (password) |pass| {
+        // TODO: Implement PBKDF for password-based key derivation
+        // For now, use a simple approach
+        @memset(&key, 0);
+        const copy_len = @min(pass.len, 8);
+        @memcpy(key[0..copy_len], pass[0..copy_len]);
+    } else {
+        std.debug.print("ft_ssl: des: no key or password provided\n", .{});
+        return;
+    }
+
+    // Determine IV for CBC mode
+    var iv: [8]u8 = [_]u8{0} ** 8;
+    if (is_cbc and iv_hex != null) {
+        const hex = iv_hex.?;
+        if (hex.len >= 16) {
+            try des.hexToBytes(hex[0..16], &iv);
+        } else {
+            var padded_hex: [16]u8 = [_]u8{'0'} ** 16;
+            @memcpy(padded_hex[0..hex.len], hex);
+            try des.hexToBytes(&padded_hex, &iv);
+        }
+    }
+
+    // Read input
+    var input_data = if (input_file) |file_path|
+        try readFileAlloc(allocator, file_path)
+    else
+        try readStdinAlloc(allocator);
+    defer allocator.free(input_data);
+
+    // Handle base64 decoding for input if in decrypt mode and base64 flag is set
+    if (decrypt_mode and base64_mode) {
+        const decoded = try base64.decodeAlloc(allocator, input_data);
+        allocator.free(input_data);
+        input_data = decoded;
+    }
+
+    // Process data
+    const output_data = if (encrypt_mode) blk: {
+        if (is_cbc) {
+            break :blk try des.Des.encryptCbc(key, iv, input_data, allocator);
+        } else {
+            break :blk try des.Des.encryptEcb(key, input_data, allocator);
+        }
+    } else blk: {
+        if (is_cbc) {
+            break :blk try des.Des.decryptCbc(key, iv, input_data, allocator);
+        } else {
+            break :blk try des.Des.decryptEcb(key, input_data, allocator);
+        }
+    };
+    defer allocator.free(output_data);
+
+    // Handle base64 encoding for output if in encrypt mode and base64 flag is set
+    const final_output = if (encrypt_mode and base64_mode)
+        try base64.encodeAlloc(allocator, output_data)
+    else
+        try allocator.dupe(u8, output_data);
+    defer allocator.free(final_output);
+
+    // Write output
+    if (output_file) |file_path| {
+        try writeFile(file_path, final_output);
+    } else {
+        const stdout = std.io.getStdOut().writer();
+        try stdout.writeAll(final_output);
+        if (encrypt_mode and base64_mode) {
+            try stdout.print("\n", .{});
+        }
+    }
 }
 
 // GENRSA command handler

@@ -81,9 +81,24 @@ pub fn build(b: *std.Build) void {
 
     const run_base64_tests = b.addRunArtifact(base64_tests);
 
+    // Add DES tests
+    const des_tests = b.addTest(.{
+        .root_source_file = b.path("test/des.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    des_tests.root_module.addImport("des", b.createModule(.{
+        .root_source_file = b.path("src/des.zig"),
+        .target = target,
+        .optimize = optimize,
+    }));
+
+    const run_des_tests = b.addRunArtifact(des_tests);
+
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_exe_unit_tests.step);
     test_step.dependOn(&run_md5_tests.step);
     test_step.dependOn(&run_sha256_tests.step);
     test_step.dependOn(&run_base64_tests.step);
+    test_step.dependOn(&run_des_tests.step);
 }
