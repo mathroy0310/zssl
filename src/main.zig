@@ -1,0 +1,317 @@
+const std = @import("std");
+const clap = @import("clap");
+const Logger = @import("log.zig").Logger;
+const md5 = @import("md5.zig");
+
+const EXIT_SUCCESS = 0;
+const EXIT_ERROR = 1;
+
+const Command = enum {
+    // Message Digest commands
+    md5,
+    sha256,
+    // Cipher commands  
+    base64,
+    des,
+    @"des-ecb",
+    @"des-cbc",
+    // Standard commands
+    genrsa,
+    rsa,
+    rsautl,
+
+    pub fn fromString(str: []const u8) ?Command {
+        const commands = std.meta.fields(Command);
+        inline for (commands) |field| {
+            if (std.mem.eql(u8, str, field.name)) {
+                return @field(Command, field.name);
+            }
+        }
+        return null;
+    }
+
+    pub fn isMessageDigest(self: Command) bool {
+        return switch (self) {
+            .md5, .sha256 => true,
+            else => false,
+        };
+    }
+
+    pub fn isCipher(self: Command) bool {
+        return switch (self) {
+            .base64, .des, .@"des-ecb", .@"des-cbc" => true,
+            else => false,
+        };
+    }
+
+    pub fn isStandard(self: Command) bool {
+        return switch (self) {
+            .genrsa, .rsa, .rsautl => true,
+            else => false,
+        };
+    }
+};
+
+fn printUsage() void {
+    std.debug.print("usage: ft_ssl command [command opts] [command args]\n", .{});
+}
+
+fn printInvalidCommand(command: []const u8) void {
+    std.debug.print("ft_ssl: Error: '{s}' is an invalid command.\n\n", .{command});
+    std.debug.print("Standard commands:\n", .{});
+    std.debug.print("genrsa\n", .{});
+    std.debug.print("rsa\n", .{});
+    std.debug.print("rsautl\n", .{});
+    std.debug.print("\n", .{});
+    std.debug.print("Message Digest commands:\n", .{});
+    std.debug.print("md5\n", .{});
+    std.debug.print("sha256\n", .{});
+    std.debug.print("\n", .{});
+    std.debug.print("Cipher commands:\n", .{});
+    std.debug.print("base64\n", .{});
+    std.debug.print("des\n", .{});
+    std.debug.print("des-ecb\n", .{});
+    std.debug.print("des-cbc\n", .{});
+}
+
+pub fn main() !void {
+    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    defer _ = gpa.deinit();
+    const allocator = gpa.allocator();
+
+    const args = try std.process.argsAlloc(allocator);
+    defer std.process.argsFree(allocator, args);
+
+    // If no arguments provided, show usage
+    if (args.len < 2) {
+        printUsage();
+        return;
+    }
+
+    const command_str = args[1];
+    const command = Command.fromString(command_str) orelse {
+        printInvalidCommand(command_str);
+        std.process.exit(EXIT_ERROR);
+    };
+
+    // Pass remaining arguments to the specific command handler
+    const command_args = args[1..];
+
+    switch (command) {
+        .md5 => try handleMd5(allocator, command_args),
+        .sha256 => try handleSha256(allocator, command_args),
+        .base64 => try handleBase64(allocator, command_args),
+        .des, .@"des-ecb" => try handleDesEcb(allocator, command_args),
+        .@"des-cbc" => try handleDesCbc(allocator, command_args),
+        .genrsa => try handleGenrsa(allocator, command_args),
+        .rsa => try handleRsa(allocator, command_args),
+        .rsautl => try handleRsautl(allocator, command_args),
+    }
+}
+
+// MD5 command handler
+fn handleMd5(allocator: std.mem.Allocator, args: [][:0]u8) !void {
+    var quiet = false;
+    var reverse = false;
+    var echo_stdin = false;
+    var string_input: ?[]const u8 = null;
+    var files = std.ArrayList([]const u8).init(allocator);
+    defer files.deinit();
+
+    // Simple argument parsing
+    var i: usize = 1; // Skip command name
+    while (i < args.len) {
+        const arg = args[i];
+        if (std.mem.eql(u8, arg, "-q")) {
+            quiet = true;
+        } else if (std.mem.eql(u8, arg, "-r")) {
+            reverse = true;
+        } else if (std.mem.eql(u8, arg, "-p")) {
+            echo_stdin = true;
+        } else if (std.mem.eql(u8, arg, "-s")) {
+            i += 1;
+            if (i >= args.len) {
+                std.debug.print("ft_ssl: md5: option requires an argument -- s\n", .{});
+                return;
+            }
+            string_input = args[i];
+        } else if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
+            std.debug.print("Usage: ft_ssl md5 [options] [files...]\n", .{});
+            std.debug.print("Options:\n", .{});
+            std.debug.print("  -p            echo STDIN to STDOUT and append the checksum to STDOUT\n", .{});
+            std.debug.print("  -q            quiet mode\n", .{});
+            std.debug.print("  -r            reverse the format of the output\n", .{});
+            std.debug.print("  -s <str>      print the sum of the given string\n", .{});
+            std.debug.print("  -h, --help    Display this help and exit\n", .{});
+            return;
+        } else if (arg[0] == '-') {
+            std.debug.print("ft_ssl: md5: invalid option -- '{s}'\n", .{arg});
+            return;
+        } else {
+            try files.append(arg);
+        }
+        i += 1;
+    }
+
+    const stdout = std.io.getStdOut().writer();
+    const stderr = std.io.getStdErr().writer();
+    
+    // Handle -s flag (string input)
+    if (string_input) |input_string| {
+        try processMd5String(input_string, quiet, reverse, stdout);
+    }
+
+    // Handle -p flag (echo stdin and hash)
+    if (echo_stdin) {
+        try processMd5Stdin(true, quiet, reverse, allocator, stdout);
+    }
+
+    // Handle file arguments
+    for (files.items) |file_path| {
+        processMd5File(file_path, quiet, reverse, stdout, stderr) catch |err| {
+            try stderr.print("ft_ssl: md5: {s}: {s}\n", .{ file_path, @errorName(err) });
+        };
+    }
+
+    // If no -s, -p, or files, read from stdin without echo
+    if (string_input == null and !echo_stdin and files.items.len == 0) {
+        try processMd5Stdin(false, quiet, reverse, allocator, stdout);
+    }
+}
+
+fn processMd5String(input: []const u8, quiet: bool, reverse: bool, writer: anytype) !void {
+    var hash: [16]u8 = undefined;
+    md5.Md5.hash(input, &hash);
+    
+    if (quiet) {
+        try md5.formatHash(hash, writer);
+        try writer.print("\n", .{});
+    } else if (reverse) {
+        try md5.formatHash(hash, writer);
+        try writer.print(" \"{s}\"\n", .{input});
+    } else {
+        try writer.print("MD5 (\"{s}\") = ", .{input});
+        try md5.formatHash(hash, writer);
+        try writer.print("\n", .{});
+    }
+}
+
+fn processMd5Stdin(echo: bool, quiet: bool, reverse: bool, allocator: std.mem.Allocator, writer: anytype) !void {
+    const stdin = std.io.getStdIn().reader();
+    
+    // Read all input from stdin
+    const input = try stdin.readAllAlloc(allocator, std.math.maxInt(usize));
+    defer allocator.free(input);
+    
+    // Echo to stdout if requested
+    if (echo) {
+        try writer.writeAll(input);
+    }
+    
+    var hash: [16]u8 = undefined;
+    md5.Md5.hash(input, &hash);
+    
+    if (quiet) {
+        try md5.formatHash(hash, writer);
+        try writer.print("\n", .{});
+    } else if (reverse) {
+        try md5.formatHash(hash, writer);
+        try writer.print("\n", .{});
+    } else {
+        try md5.formatHash(hash, writer);
+        try writer.print("\n", .{});
+    }
+}
+
+fn processMd5File(file_path: []const u8, quiet: bool, reverse: bool, writer: anytype, stderr_writer: anytype) !void {
+    const file = std.fs.cwd().openFile(file_path, .{}) catch |err| {
+        switch (err) {
+            error.FileNotFound => {
+                try stderr_writer.print("ft_ssl: md5: {s}: No such file or directory\n", .{file_path});
+                return;
+            },
+            else => return err,
+        }
+    };
+    defer file.close();
+    
+    var md5_hasher = md5.Md5.init();
+    var buffer: [4096]u8 = undefined;
+    
+    while (true) {
+        const bytes_read = try file.readAll(&buffer);
+        if (bytes_read == 0) break;
+        md5_hasher.update(buffer[0..bytes_read]);
+    }
+    
+    var hash: [16]u8 = undefined;
+    md5_hasher.final(&hash);
+    
+    if (quiet) {
+        try md5.formatHash(hash, writer);
+        try writer.print("\n", .{});
+    } else if (reverse) {
+        try md5.formatHash(hash, writer);
+        try writer.print(" {s}\n", .{file_path});
+    } else {
+        try writer.print("MD5 ({s}) = ", .{file_path});
+        try md5.formatHash(hash, writer);
+        try writer.print("\n", .{});
+    }
+}
+
+// SHA256 command handler
+fn handleSha256(allocator: std.mem.Allocator, args: [][:0]u8) !void {
+    _ = allocator;
+    _ = args;
+    // TODO: Implement SHA256 hashing logic
+    std.debug.print("SHA256 command not yet implemented\n", .{});
+}
+
+// Base64 command handler
+fn handleBase64(allocator: std.mem.Allocator, args: [][:0]u8) !void {
+    _ = allocator;
+    _ = args;
+    // TODO: Implement Base64 encoding/decoding logic
+    std.debug.print("Base64 command not yet implemented\n", .{});
+}
+
+// DES-ECB command handler
+fn handleDesEcb(allocator: std.mem.Allocator, args: [][:0]u8) !void {
+    _ = allocator;
+    _ = args;
+    // TODO: Implement DES-ECB encryption/decryption logic
+    std.debug.print("DES-ECB command not yet implemented\n", .{});
+}
+
+// DES-CBC command handler
+fn handleDesCbc(allocator: std.mem.Allocator, args: [][:0]u8) !void {
+    _ = allocator;
+    _ = args;
+    // TODO: Implement DES-CBC encryption/decryption logic
+    std.debug.print("DES-CBC command not yet implemented\n", .{});
+}
+
+// GENRSA command handler
+fn handleGenrsa(allocator: std.mem.Allocator, args: [][:0]u8) !void {
+    _ = allocator;
+    _ = args;
+    // TODO: Implement RSA key generation logic
+    std.debug.print("GENRSA command not yet implemented\n", .{});
+}
+
+// RSA command handler
+fn handleRsa(allocator: std.mem.Allocator, args: [][:0]u8) !void {
+    _ = allocator;
+    _ = args;
+    // TODO: Implement RSA key operations logic
+    std.debug.print("RSA command not yet implemented\n", .{});
+}
+
+// RSAUTL command handler
+fn handleRsautl(allocator: std.mem.Allocator, args: [][:0]u8) !void {
+    _ = allocator;
+    _ = args;
+    // TODO: Implement RSA encryption/decryption utilities logic
+    std.debug.print("RSAUTL command not yet implemented\n", .{});
+}
