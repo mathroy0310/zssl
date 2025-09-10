@@ -2,6 +2,7 @@ const std = @import("std");
 const clap = @import("clap");
 const Logger = @import("log.zig").Logger;
 const md5 = @import("md5.zig");
+const sha256 = @import("sha256.zig");
 
 const EXIT_SUCCESS = 0;
 const EXIT_ERROR = 1;
@@ -262,10 +263,153 @@ fn processMd5File(file_path: []const u8, quiet: bool, reverse: bool, writer: any
 
 // SHA256 command handler
 fn handleSha256(allocator: std.mem.Allocator, args: [][:0]u8) !void {
-    _ = allocator;
-    _ = args;
-    // TODO: Implement SHA256 hashing logic
-    std.debug.print("SHA256 command not yet implemented\n", .{});
+    var quiet = false;
+    var reverse = false;
+    var echo_stdin = false;
+    var string_input: ?[]const u8 = null;
+    var files = std.ArrayList([]const u8).init(allocator);
+    defer files.deinit();
+
+    // Simple argument parsing
+    var i: usize = 1; // Skip command name
+    while (i < args.len) {
+        const arg = args[i];
+        if (std.mem.eql(u8, arg, "-q")) {
+            quiet = true;
+        } else if (std.mem.eql(u8, arg, "-r")) {
+            reverse = true;
+        } else if (std.mem.eql(u8, arg, "-p")) {
+            echo_stdin = true;
+        } else if (std.mem.eql(u8, arg, "-s")) {
+            i += 1;
+            if (i >= args.len) {
+                std.debug.print("ft_ssl: sha256: option requires an argument -- s\n", .{});
+                return;
+            }
+            string_input = args[i];
+        } else if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
+            std.debug.print("Usage: ft_ssl sha256 [options] [files...]\n", .{});
+            std.debug.print("Options:\n", .{});
+            std.debug.print("  -p            echo STDIN to STDOUT and append the checksum to STDOUT\n", .{});
+            std.debug.print("  -q            quiet mode\n", .{});
+            std.debug.print("  -r            reverse the format of the output\n", .{});
+            std.debug.print("  -s <str>      print the sum of the given string\n", .{});
+            std.debug.print("  -h, --help    Display this help and exit\n", .{});
+            return;
+        } else if (arg[0] == '-') {
+            std.debug.print("ft_ssl: sha256: invalid option -- '{s}'\n", .{arg});
+            return;
+        } else {
+            try files.append(arg);
+        }
+        i += 1;
+    }
+
+    const stdout = std.io.getStdOut().writer();
+    const stderr = std.io.getStdErr().writer();
+    
+    // Handle -s flag (string input)
+    if (string_input) |input_string| {
+        try processSha256String(input_string, quiet, reverse, stdout);
+    }
+
+    // Handle -p flag (echo stdin and hash)
+    if (echo_stdin) {
+        try processSha256Stdin(true, quiet, reverse, allocator, stdout);
+    }
+
+    // Handle file arguments
+    for (files.items) |file_path| {
+        processSha256File(file_path, quiet, reverse, stdout, stderr) catch |err| {
+            try stderr.print("ft_ssl: sha256: {s}: {s}\n", .{ file_path, @errorName(err) });
+        };
+    }
+
+    // If no -s, -p, or files, read from stdin without echo
+    if (string_input == null and !echo_stdin and files.items.len == 0) {
+        try processSha256Stdin(false, quiet, reverse, allocator, stdout);
+    }
+}
+
+fn processSha256String(input: []const u8, quiet: bool, reverse: bool, writer: anytype) !void {
+    var hash: [32]u8 = undefined;
+    sha256.Sha256.hash(input, &hash);
+    
+    if (quiet) {
+        try sha256.formatHash(hash, writer);
+        try writer.print("\n", .{});
+    } else if (reverse) {
+        try sha256.formatHash(hash, writer);
+        try writer.print(" \"{s}\"\n", .{input});
+    } else {
+        try writer.print("SHA256 (\"{s}\") = ", .{input});
+        try sha256.formatHash(hash, writer);
+        try writer.print("\n", .{});
+    }
+}
+
+fn processSha256Stdin(echo: bool, quiet: bool, reverse: bool, allocator: std.mem.Allocator, writer: anytype) !void {
+    const stdin = std.io.getStdIn().reader();
+    
+    // Read all input from stdin
+    const input = try stdin.readAllAlloc(allocator, std.math.maxInt(usize));
+    defer allocator.free(input);
+    
+    // Echo to stdout if requested
+    if (echo) {
+        try writer.writeAll(input);
+    }
+    
+    var hash: [32]u8 = undefined;
+    sha256.Sha256.hash(input, &hash);
+    
+    if (quiet) {
+        try sha256.formatHash(hash, writer);
+        try writer.print("\n", .{});
+    } else if (reverse) {
+        try sha256.formatHash(hash, writer);
+        try writer.print("\n", .{});
+    } else {
+        try sha256.formatHash(hash, writer);
+        try writer.print("\n", .{});
+    }
+}
+
+fn processSha256File(file_path: []const u8, quiet: bool, reverse: bool, writer: anytype, stderr_writer: anytype) !void {
+    const file = std.fs.cwd().openFile(file_path, .{}) catch |err| {
+        switch (err) {
+            error.FileNotFound => {
+                try stderr_writer.print("ft_ssl: sha256: {s}: No such file or directory\n", .{file_path});
+                return;
+            },
+            else => return err,
+        }
+    };
+    defer file.close();
+    
+    var sha256_hasher = sha256.Sha256.init();
+    var buffer: [4096]u8 = undefined;
+    
+    while (true) {
+        const bytes_read = try file.readAll(&buffer);
+        if (bytes_read == 0) break;
+        sha256_hasher.update(buffer[0..bytes_read]);
+    }
+    
+    var hash: [32]u8 = undefined;
+    sha256_hasher.final(&hash);
+    
+    if (quiet) {
+        try sha256.formatHash(hash, writer);
+        try writer.print("\n", .{});
+    } else if (reverse) {
+        try sha256.formatHash(hash, writer);
+        try writer.print(" {s}\n", .{file_path});
+    } else {
+        try writer.print("SHA256 ({s}) = ", .{file_path});
+        try sha256.formatHash(hash, writer);
+        try writer.print("\n", .{});
+    }
 }
 
 // Base64 command handler
