@@ -109,6 +109,20 @@ pub fn build(b: *std.Build) void {
 
     const run_pbkdf_tests = b.addRunArtifact(pbkdf_tests);
 
+    // Add RSA tests
+    const rsa_tests = b.addTest(.{
+        .root_source_file = b.path("test/rsa.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    rsa_tests.root_module.addImport("rsa", b.createModule(.{
+        .root_source_file = b.path("src/rsa.zig"),
+        .target = target,
+        .optimize = optimize,
+    }));
+
+    const run_rsa_tests = b.addRunArtifact(rsa_tests);
+
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_exe_unit_tests.step);
     test_step.dependOn(&run_md5_tests.step);
@@ -116,4 +130,5 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&run_base64_tests.step);
     test_step.dependOn(&run_des_tests.step);
     test_step.dependOn(&run_pbkdf_tests.step);
+    test_step.dependOn(&run_rsa_tests.step);
 }
