@@ -95,10 +95,25 @@ pub fn build(b: *std.Build) void {
 
     const run_des_tests = b.addRunArtifact(des_tests);
 
+    // Add PBKDF tests
+    const pbkdf_tests = b.addTest(.{
+        .root_source_file = b.path("test/pbkdf.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    pbkdf_tests.root_module.addImport("pbkdf", b.createModule(.{
+        .root_source_file = b.path("src/pbkdf.zig"),
+        .target = target,
+        .optimize = optimize,
+    }));
+
+    const run_pbkdf_tests = b.addRunArtifact(pbkdf_tests);
+
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_exe_unit_tests.step);
     test_step.dependOn(&run_md5_tests.step);
     test_step.dependOn(&run_sha256_tests.step);
     test_step.dependOn(&run_base64_tests.step);
     test_step.dependOn(&run_des_tests.step);
+    test_step.dependOn(&run_pbkdf_tests.step);
 }

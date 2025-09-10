@@ -5,6 +5,7 @@ const md5 = @import("md5.zig");
 const sha256 = @import("sha256.zig");
 const base64 = @import("base64.zig");
 const des = @import("des.zig");
+const pbkdf = @import("pbkdf.zig");
 
 const EXIT_SUCCESS = 0;
 const EXIT_ERROR = 1;
