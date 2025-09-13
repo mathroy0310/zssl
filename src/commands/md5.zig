@@ -63,7 +63,7 @@ fn printHelp() void {
     std.debug.print(
         \\  ╭─ MD5 Message Digest Tool ───────────────────────────────────╮
         \\  │                                                             │
-        \\  │  USAGE: zssl md5 [options] [files...]                     │
+        \\  │  USAGE: zssl md5 [options] [files...]                       │
         \\  │                                                             │
         \\  │  DESCRIPTION:                                               │
         \\  │    Generate MD5 (128-bit) message digest checksums          │
@@ -80,10 +80,10 @@ fn printHelp() void {
         \\  ╰─────────────────────────────────────────────────────────────╯
         \\  ╭─ Examples ──────────────────────────────────────────────────╮
         \\  │                                                             │
-        \\  │  zssl md5 file.txt                                        │
-        \\  │  zssl md5 -s "Hello World"                                │
-        \\  │  echo "data" | zssl md5 -p                                │
-        \\  │  zssl md5 -q *.txt                                        │
+        \\  │  zssl md5 file.txt                                          │
+        \\  │  zssl md5 -s "Hello World"                                  │
+        \\  │  echo "data" | zssl md5 -p                                  │
+        \\  │  zssl md5 -q *.txt                                          │
         \\  │                                                             │
         \\  ╰─────────────────────────────────────────────────────────────╯
     , .{});

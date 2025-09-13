@@ -63,7 +63,7 @@ fn printHelp() void {
     std.debug.print(
         \\  ╭─ SHA-512 Message Digest Tool ───────────────────────────────╮
         \\  │                                                             │
-        \\  │  USAGE: zssl sha512 [options] [files...]                  │
+        \\  │  USAGE: zssl sha512 [options] [files...]                    │
         \\  │                                                             │
         \\  │  DESCRIPTION:                                               │
         \\  │    Generate SHA-512 (512-bit) message digest checksums      │
@@ -80,10 +80,10 @@ fn printHelp() void {
         \\  ╰─────────────────────────────────────────────────────────────╯
         \\  ╭─ Examples ──────────────────────────────────────────────────╮
         \\  │                                                             │
-        \\  │  zssl sha512 file.txt                                     │
-        \\  │  zssl sha512 -s "Hello World"                             │
-        \\  │  echo "data" | zssl sha512 -p                             │
-        \\  │  zssl sha512 -q *.txt                                     │
+        \\  │  zssl sha512 file.txt                                       │
+        \\  │  zssl sha512 -s "Hello World"                               │
+        \\  │  echo "data" | zssl sha512 -p                               │
+        \\  │  zssl sha512 -q *.txt                                       │
         \\  │                                                             │
         \\  ╰─────────────────────────────────────────────────────────────╯
     , .{});

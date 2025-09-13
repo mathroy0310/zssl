@@ -63,7 +63,7 @@ fn printHelp() void {
     std.debug.print(
         \\  ╭─ SHA-256 Message Digest Tool ───────────────────────────────╮
         \\  │                                                             │
-        \\  │  USAGE: zssl sha256 [options] [files...]                  │
+        \\  │  USAGE: zssl sha256 [options] [files...]                    │
         \\  │                                                             │
         \\  │  DESCRIPTION:                                               │
         \\  │    Generate SHA-256 (256-bit) message digest checksums      │
@@ -80,10 +80,10 @@ fn printHelp() void {
         \\  ╰─────────────────────────────────────────────────────────────╯
         \\  ╭─ Examples ──────────────────────────────────────────────────╮
         \\  │                                                             │
-        \\  │  zssl sha256 file.txt                                     │
-        \\  │  zssl sha256 -s "Hello World"                             │
-        \\  │  echo "data" | zssl sha256 -p                             │
-        \\  │  zssl sha256 -q *.txt                                     │
+        \\  │  zssl sha256 file.txt                                       │
+        \\  │  zssl sha256 -s "Hello World"                               │
+        \\  │  echo "data" | zssl sha256 -p                               │
+        \\  │  zssl sha256 -q *.txt                                       │
         \\  │                                                             │
         \\  ╰─────────────────────────────────────────────────────────────╯
     , .{});

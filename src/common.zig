@@ -68,7 +68,7 @@ pub const ArgParser = struct {
 pub fn printGlobalHelp() void {
     std.debug.print(
         \\┌─────────────────────────────────────────────────────────────┐
-        \\│                           ZSSL                            │
+        \\│                           ZSSL                              │
         \\│                OpenSSL-like cryptographic tool              │
         \\└─────────────────────────────────────────────────────────────┘
         \\USAGE:

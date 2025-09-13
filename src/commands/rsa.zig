@@ -309,7 +309,7 @@ fn printGenrsaHelp() void {
     std.debug.print(
         \\  ╭─ RSA Key Generation Tool ───────────────────────────────────╮
         \\  │                                                             │
-        \\  │  USAGE: zssl genrsa [options] [keysize]                   │
+        \\  │  USAGE: zssl genrsa [options] [keysize]                     │
         \\  │                                                             │
         \\  │  DESCRIPTION:                                               │
         \\  │    Generate RSA private keys with specified bit length      │
@@ -324,9 +324,9 @@ fn printGenrsaHelp() void {
         \\  ╰─────────────────────────────────────────────────────────────╯
         \\  ╭─ Examples ──────────────────────────────────────────────────╮
         \\  │                                                             │
-        \\  │  zssl genrsa 128                                          │
-        \\  │  zssl genrsa -o private.pem 256                           │
-        \\  │  zssl genrsa -o mykey.pem                                 │
+        \\  │  zssl genrsa 128                                            │
+        \\  │  zssl genrsa -o private.pem 256                             │
+        \\  │  zssl genrsa -o mykey.pem                                   │
         \\  │                                                             │
         \\  ╰─────────────────────────────────────────────────────────────╯
     , .{});
@@ -336,7 +336,7 @@ fn printRsaHelp() void {
     std.debug.print(
         \\  ╭─ RSA Key Processing Tool ───────────────────────────────────╮
         \\  │                                                             │
-        \\  │  USAGE: zssl rsa [options]                                │
+        \\  │  USAGE: zssl rsa [options]                                  │
         \\  │                                                             │
         \\  │  DESCRIPTION:                                               │
         \\  │    Process RSA keys (convert formats, extract info, etc.)   │
@@ -355,10 +355,10 @@ fn printRsaHelp() void {
         \\  ╰─────────────────────────────────────────────────────────────╯
         \\  ╭─ Examples ──────────────────────────────────────────────────╮
         \\  │                                                             │
-        \\  │  zssl rsa -in private.pem -text                           │
-        \\  │  zssl rsa -in private.pem -pubout -out public.pem         │
-        \\  │  zssl rsa -in key.pem -check                              │
-        \\  │  zssl rsa -in private.pem -modulus                        │
+        \\  │  zssl rsa -in private.pem -text                             │
+        \\  │  zssl rsa -in private.pem -pubout -out public.pem           │
+        \\  │  zssl rsa -in key.pem -check                                │
+        \\  │  zssl rsa -in private.pem -modulus                          │
         \\  │                                                             │
         \\  ╰─────────────────────────────────────────────────────────────╯
     , .{});
@@ -368,7 +368,7 @@ fn printGendsaHelp() void {
     std.debug.print(
         \\  ╭─ DSA Key Generation Tool ───────────────────────────────────╮
         \\  │                                                             │
-        \\  │  USAGE: zssl gendsa [options] [keysize]                   │
+        \\  │  USAGE: zssl gendsa [options] [keysize]                     │
         \\  │                                                             │
         \\  │  DESCRIPTION:                                               │
         \\  │    Generate DSA (Digital Signature Algorithm) key pairs     │
@@ -383,9 +383,9 @@ fn printGendsaHelp() void {
         \\  ╰─────────────────────────────────────────────────────────────╯
         \\  ╭─ Examples ──────────────────────────────────────────────────╮
         \\  │                                                             │
-        \\  │  zssl gendsa 1024                                         │
-        \\  │  zssl gendsa -out dsa_private.pem 2048                    │
-        \\  │  zssl gendsa -out mykey.pem                               │
+        \\  │  zssl gendsa 1024                                           │
+        \\  │  zssl gendsa -out dsa_private.pem 2048                      │
+        \\  │  zssl gendsa -out mykey.pem                                 │
         \\  │                                                             │
         \\  ╰─────────────────────────────────────────────────────────────╯
     , .{});
@@ -395,7 +395,7 @@ fn printRsautlHelp() void {
     std.debug.print(
         \\  ╭─ RSA Encryption/Decryption Utility ─────────────────────────╮
         \\  │                                                             │
-        \\  │  USAGE: zssl rsautl [options]                             │
+        \\  │  USAGE: zssl rsautl [options]                               │
         \\  │                                                             │
         \\  │  DESCRIPTION:                                               │
         \\  │    Encrypt/decrypt data using RSA keys                      │
@@ -415,9 +415,9 @@ fn printRsautlHelp() void {
         \\  ╰─────────────────────────────────────────────────────────────╯
         \\  ╭─ Examples ──────────────────────────────────────────────────╮
         \\  │                                                             │
-        \\  │  zssl rsautl -encrypt -inkey public.pem -in plain.txt     │
-        \\  │  zssl rsautl -decrypt -inkey private.pem -in cipher.bin   │
-        \\  │  zssl rsautl -encrypt -pubin -inkey pub.pem -hexdump      │
+        \\  │  zssl rsautl -encrypt -inkey public.pem -in plain.txt       │
+        \\  │  zssl rsautl -decrypt -inkey private.pem -in cipher.bin     │
+        \\  │  zssl rsautl -encrypt -pubin -inkey pub.pem -hexdump        │
         \\  │                                                             │
         \\  ╰─────────────────────────────────────────────────────────────╯
     , .{});

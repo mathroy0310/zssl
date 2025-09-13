@@ -67,7 +67,7 @@ fn printHelp() void {
     std.debug.print(
         \\  ╭─ Base64 Encoding/Decoding Tool ─────────────────────────────╮
         \\  │                                                             │
-        \\  │  USAGE: zssl base64 [options]                             │
+        \\  │  USAGE: zssl base64 [options]                               │
         \\  │                                                             │
         \\  │  DESCRIPTION:                                               │
         \\  │    Encode binary data to Base64 or decode Base64 to binary  │
@@ -84,9 +84,9 @@ fn printHelp() void {
         \\  ╰─────────────────────────────────────────────────────────────╯
         \\  ╭─ Examples ──────────────────────────────────────────────────╮
         \\  │                                                             │
-        \\  │  echo "Hello" | zssl base64                               │
-        \\  │  zssl base64 -e -i input.txt -o encoded.b64               │
-        \\  │  zssl base64 -d -i encoded.b64 -o decoded.txt             │
+        \\  │  echo "Hello" | zssl base64                                 │
+        \\  │  zssl base64 -e -i input.txt -o encoded.b64                 │
+        \\  │  zssl base64 -d -i encoded.b64 -o decoded.txt               │
         \\  │                                                             │
         \\  ╰─────────────────────────────────────────────────────────────╯
     , .{});
